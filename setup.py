@@ -53,25 +53,36 @@ def cuda_arch_flags():
 base_dir = os.path.dirname(os.path.realpath(__file__))
 
 def ensure_agency_patched():
-    """The bundled agency library predates GCC >= 9 and needs local fixes
-    (third_party/patches/agency-modern-toolchain.patch). Submodule updates
-    discard them, so (re)apply the patch when its marker is missing."""
+    """The bundled agency library predates GCC >= 9 and CUDA 13 and needs local
+    fixes under third_party/patches/. Submodule updates discard them, so
+    (re)apply each patch when its marker is missing."""
     agency_dir = os.path.join(base_dir, 'third_party', 'agency')
-    marker_file = os.path.join(agency_dir, 'agency', 'detail', 'tuple', 'arithmetic_tuple_facade.hpp')
-    patch_file = os.path.join(base_dir, 'third_party', 'patches', 'agency-modern-toolchain.patch')
-
-    if not os.path.exists(marker_file):
-        raise EnvironmentError('agency submodule is missing; run '
-                               '"git submodule update --init --recursive" first.')
-
-    with open(marker_file) as f:
-        if 'facade_tuple_size' in f.read():
-            return
+    patches = [
+        (
+            os.path.join(agency_dir, 'agency', 'detail', 'tuple', 'arithmetic_tuple_facade.hpp'),
+            'facade_tuple_size',
+            os.path.join(base_dir, 'third_party', 'patches', 'agency-modern-toolchain.patch'),
+        ),
+        (
+            os.path.join(agency_dir, 'agency', 'detail', 'shape.hpp'),
+            '__AGENCY_USE_CUDA_STD_LIMITS',
+            os.path.join(base_dir, 'third_party', 'patches', 'agency-cuda13.patch'),
+        ),
+    ]
 
     import subprocess
-    print('Applying {} to third_party/agency'.format(os.path.basename(patch_file)))
-    subprocess.check_call(['git', 'apply', os.path.relpath(patch_file, agency_dir)],
-                          cwd=agency_dir)
+    for marker_file, marker, patch_file in patches:
+        if not os.path.exists(marker_file):
+            raise EnvironmentError('agency submodule is missing; run '
+                                   '"git submodule update --init --recursive" first.')
+
+        with open(marker_file) as f:
+            if marker in f.read():
+                continue
+
+        print('Applying {} to third_party/agency'.format(os.path.basename(patch_file)))
+        subprocess.check_call(['git', 'apply', os.path.relpath(patch_file, agency_dir)],
+                              cwd=agency_dir)
 
 ensure_agency_patched()
 
@@ -114,8 +125,8 @@ third_party_dir = os.path.join(base_dir, 'third_party')
 include_dirs = [base_dir, os.path.join(third_party_dir, 'agency'), os.path.join(third_party_dir, 'pybind11', 'include'), CUDA['include']]
 libraries = ['cudart', 'gomp', 'z']
 library_dirs = [CUDA['lib64']]
-cxx_flags = ['-std=c++14', '-O3', '-Wall', '-fPIC']
-nvcc_flags = cuda_arch_flags() + ['-std=c++14', '-O3', '-Xptxas=-v', '-Xcompiler=-Wall,-Wextra,-fPIC']
+cxx_flags = ['-std=c++17', '-O3', '-Wall', '-fPIC']
+nvcc_flags = cuda_arch_flags() + ['-std=c++17', '-O3', '-Xptxas=-v', '-Xcompiler=-Wall,-Wextra,-fPIC']
 
 parser = argparse.ArgumentParser('CuLE', add_help=False)
 parser.add_argument('--fastbuild', action='store_true', default=False, help='Build CuLE supporting only 2K roms')

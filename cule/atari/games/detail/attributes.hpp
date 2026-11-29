@@ -2,6 +2,8 @@
 
 #include <cule/config.hpp>
 
+#include <cstdint>
+
 namespace cule
 {
 namespace atari
