@@ -71,6 +71,8 @@ class Env(torchcule_atari.AtariEnv):
         assert (color_mode == 'rgb') or (color_mode == 'gray')
         if color_mode == 'rgb' and rescale:
             raise ValueError('Rescaling is only valid in grayscale color mode')
+        if not (0.0 <= repeat_prob <= 1.0):
+            raise ValueError('repeat_prob must be in [0, 1]')
 
         self.cart = Rom(env_name)
         super(Env, self).__init__(self.cart, num_envs, max_noop_steps)
@@ -259,6 +261,7 @@ class Env(torchcule_atari.AtariEnv):
             self.sync_other_stream()
             stream = torch.cuda.current_stream()
 
+        self.last_actions.zero_()
         super(Env, self).reset(seeds.data_ptr())
 
         if self.is_training:
@@ -271,6 +274,8 @@ class Env(torchcule_atari.AtariEnv):
             for _ in iterator:
                 actions = self.sample_random_actions()
                 self.step(actions, asyn=True)
+
+            self.last_actions.zero_()
 
         if self.is_cuda:
             self.sync_this_stream()
@@ -299,6 +304,10 @@ class Env(torchcule_atari.AtariEnv):
         self.done.zero_()
 
         self.player_a_actions = self.action_set[player_a_actions.long()]
+        if self.repeat_prob > 0.0:
+            repeat_mask = torch.rand(self.num_envs, device=self.device) < self.repeat_prob
+            self.player_a_actions = torch.where(repeat_mask, self.last_actions, self.player_a_actions)
+            self.last_actions.copy_(self.player_a_actions)
         player_a_actions_ptr = self.player_a_actions.data_ptr()
 
         if player_b_actions is not None:
@@ -319,6 +328,9 @@ class Env(torchcule_atari.AtariEnv):
 
         self.reset_states()
         self.generate_frames(self.rescale, True, self.num_channels, self.observations1.data_ptr())
+
+        if self.repeat_prob > 0.0:
+            self.last_actions.masked_fill_(self.done, 0)
 
         if self.is_cuda:
             self.sync_this_stream()

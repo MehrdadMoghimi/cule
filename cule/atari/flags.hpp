@@ -2,6 +2,7 @@
 
 #include <cule/config.hpp>
 
+#include <cstdint>
 #include <cstdlib>
 
 namespace cule

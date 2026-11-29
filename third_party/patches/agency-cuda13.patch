@@ -1,0 +1,64 @@
+diff --git a/agency/detail/shape.hpp b/agency/detail/shape.hpp
+index b7b803bf..0ba2243d 100644
+--- a/agency/detail/shape.hpp
++++ b/agency/detail/shape.hpp
+@@ -9,11 +9,19 @@
+ #include <agency/container/array.hpp>
+ 
+ // we can't use std::numeric_limits<T>::max() in a __device__
+-// function, so we need to use an alternative in Thrust
++// function, so we need to use an alternative in Thrust / libcu++
+ #ifdef __NVCC__
+-#include <thrust/detail/integer_traits.h>
++#  if defined(__has_include) && __has_include(<thrust/detail/integer_traits.h>)
++#    include <thrust/detail/integer_traits.h>
++#    define __AGENCY_USE_THRUST_INTEGER_TRAITS 1
++#  elif defined(__has_include) && __has_include(<cuda/std/limits>)
++#    include <cuda/std/limits>
++#    define __AGENCY_USE_CUDA_STD_LIMITS 1
++#  else
++#    include <limits>
++#  endif
+ #else
+-#include <limits>
++#  include <limits>
+ #endif
+ 
+ #include <tuple>
+@@ -32,9 +40,11 @@ typename std::enable_if<
+ >::type
+   max_shape_dimensions()
+ {
+-#ifdef __NVCC__
++#if defined(__AGENCY_USE_THRUST_INTEGER_TRAITS)
+   // XXX should avoid using thrust
+   return thrust::detail::integer_traits<Integral>::const_max;
++#elif defined(__AGENCY_USE_CUDA_STD_LIMITS)
++  return cuda::std::numeric_limits<Integral>::max();
+ #else
+   return std::numeric_limits<Integral>::max();
+ #endif
+diff --git a/agency/detail/unique_function.hpp b/agency/detail/unique_function.hpp
+index a748a40d..3905c6cc 100644
+--- a/agency/detail/unique_function.hpp
++++ b/agency/detail/unique_function.hpp
+@@ -147,6 +147,7 @@ class unique_function<Result(Args...)>
+       mutable Function f_;
+ 
+       __agency_exec_check_disable__
++      __AGENCY_ANNOTATION
+       ~callable() = default;
+ 
+       __agency_exec_check_disable__
+diff --git a/agency/memory/allocator/detail/any_allocator.hpp b/agency/memory/allocator/detail/any_allocator.hpp
+index 590f83fa..14a7d7c9 100644
+--- a/agency/memory/allocator/detail/any_allocator.hpp
++++ b/agency/memory/allocator/detail/any_allocator.hpp
+@@ -64,6 +64,7 @@ struct concrete_allocator : abstract_allocator
+   concrete_allocator(const concrete_allocator& other) = default;
+ 
+   __agency_exec_check_disable__
++  __AGENCY_ANNOTATION
+   ~concrete_allocator() = default;
+ 
+   __agency_exec_check_disable__

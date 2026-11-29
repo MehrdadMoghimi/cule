@@ -7,6 +7,8 @@
 #include <cule/atari/rom.hpp>
 #include <cule/atari/tables.hpp>
 
+#include <cassert>
+#include <cstdint>
 #include <cstdlib>
 
 #define COPY_DATA_FROM_VECTOR(ARR_NAME) CULE_ERRCHK(cudaMemcpyToSymbol(gpu_##ARR_NAME, cule::atari::ARR_NAME, sizeof(cule::atari::ARR_NAME)));

@@ -282,3 +282,47 @@ def test_render_lanes_bit_identical():
 
     assert torch.equal(results[1], results[32]), \
         'frame rendering must not depend on the render lane count'
+
+@pytest.mark.parametrize('device', device_params())
+def test_sticky_actions_repeat_prob(device):
+    num_envs = 1024
+    env = make_env(device, game='BreakoutNoFrameskip-v4', num_envs=num_envs,
+                   repeat_prob=0.25, frameskip=1)
+    torch.manual_seed(0)
+    if device == 'cuda':
+        torch.cuda.manual_seed_all(0)
+    env.reset(initial_steps=0)
+    assert torch.equal(env.last_actions, torch.zeros(num_envs, device=env.device, dtype=torch.uint8))
+
+    # Step 0 with action index 1 (FIRE); last_actions starts at NOOP (0), so ~25% repeat NOOP
+    a1 = torch.ones(num_envs, device=env.device, dtype=torch.uint8)
+    env.step(a1)
+    noop_rate = (env.player_a_actions == 0).float().mean().item()
+    assert 0.20 < noop_rate < 0.30, 'expected ~0.25 sticky rate on first step, got {:.4f}'.format(noop_rate)
+
+    # Alternate between two distinct actions across steps and verify ~25% repeat rate
+    a_prev = env.last_actions.clone()
+    repeats = 0
+    total = 0
+    for step_idx in range(20):
+        act_idx = 2 if (step_idx % 2 == 0) else 3
+        req = torch.full((num_envs,), act_idx, device=env.device, dtype=torch.uint8)
+        _, _, done, _ = env.step(req)
+        # Only measure envs that did not auto-reset on the previous step
+        req_mapped = env.action_set[req.long()]
+        repeated = (env.player_a_actions == a_prev) & (a_prev != req_mapped)
+        repeats += int(repeated.sum().item())
+        total += int((a_prev != req_mapped).sum().item())
+        a_prev = env.last_actions.clone()
+    emp_rate = repeats / max(total, 1)
+    assert 0.22 < emp_rate < 0.28, 'expected ~0.25 sticky action rate, got {:.4f}'.format(emp_rate)
+
+    # reset() clears last_actions cleanly
+    env.reset(initial_steps=0)
+    assert torch.equal(env.last_actions, torch.zeros(num_envs, device=env.device, dtype=torch.uint8))
+
+    # invalid repeat_prob is rejected
+    with pytest.raises(ValueError):
+        make_env(device, repeat_prob=-0.1)
+    with pytest.raises(ValueError):
+        make_env(device, repeat_prob=1.5)

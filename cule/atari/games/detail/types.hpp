@@ -4,6 +4,7 @@
 
 #include <cule/atari/games/detail/types.hpp>
 
+#include <array>
 #include <map>
 #include <string>
 

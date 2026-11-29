@@ -5,6 +5,8 @@
 #include <cule/atari/flags.hpp>
 #include <cule/atari/types/types.hpp>
 
+#include <cstdint>
+
 namespace cule
 {
 namespace atari

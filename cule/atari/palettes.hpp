@@ -2,7 +2,9 @@
 
 #include <cule/config.hpp>
 
+#include <cassert>
 #include <cmath>
+#include <cstdint>
 
 namespace cule
 {
