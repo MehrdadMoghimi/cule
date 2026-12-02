@@ -45,7 +45,11 @@ static
 CULE_ANNOTATION
 void increment(State_t& s)
 {
-    INC_FIELD(s.frameData, FIELD_FRAME_NUMBER);
+    // Saturate at 0xFFFF instead of wrapping modulo 65,536 into the boot/reset window.
+    if(SELECT_FIELD(s.frameData, FIELD_FRAME_NUMBER) < FIELD_FRAME_NUMBER)
+    {
+        INC_FIELD(s.frameData, FIELD_FRAME_NUMBER);
+    }
 }
 
 template<typename State_t>
@@ -53,7 +57,12 @@ static
 CULE_ANNOTATION
 void setFrameNumber(State_t& s, const int frame_number)
 {
-    UPDATE_FIELD(s.frameData, FIELD_FRAME_NUMBER, frame_number);
+    const uint32_t clamped = frame_number <= 0
+        ? 0u
+        : (static_cast<uint32_t>(frame_number) > FIELD_FRAME_NUMBER
+           ? FIELD_FRAME_NUMBER
+           : static_cast<uint32_t>(frame_number));
+    UPDATE_FIELD(s.frameData, FIELD_FRAME_NUMBER, clamped);
 }
 
 template<typename State_t>
