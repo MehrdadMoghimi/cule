@@ -319,6 +319,7 @@ struct set_states_functor
     template<class Agent, class State_t>
     void operator()(Agent& self,
                     const int32_t* indices,
+                    const size_t ram_size,
                     State_t* states_buffer,
                     frame_state*,
                     const State_t* input_states_buffer,
@@ -372,7 +373,8 @@ struct set_states_functor
         t.CurrentM1Mask = &missle_accessor(0, 0, 0, 0);
         t.CurrentBLMask = &ball_accessor(0, 0, 0);
 
-        for(size_t i = 0; i < (128 / sizeof(uint32_t)); i++)
+        const size_t num_ram_words = ram_size / sizeof(uint32_t);
+        for(size_t i = 0; i < num_ram_words; i++)
         {
             t.ram[i] = s.ram[i];
         }

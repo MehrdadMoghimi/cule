@@ -65,6 +65,11 @@ get_states(const size_t num_states,
            const int32_t* indices_ptr,
            AtariState* states_ptr)
 {
+    if(num_states == 0)
+    {
+        return;
+    }
+
     agency::vector<cule::atari::state> output_states(num_states);
     agency::vector<cule::atari::frame_state> output_frame_states(num_states);
     agency::vector<uint8_t> output_states_ram(256 * num_states);
@@ -79,9 +84,9 @@ get_states(const size_t num_states,
         super_t::get_states(get_policy<cule_policy>(), num_states, indices_gpu.data(), output_states_gpu.data(), output_frame_states_gpu.data(), output_states_ram_gpu.data());
         get_policy<cule_policy>().sync();
 
-        agency::detail::copy(get_policy<agency::parallel_execution_policy>(), output_states_gpu.begin(), output_states_gpu.end(), output_states.begin());
-        agency::detail::copy(get_policy<agency::parallel_execution_policy>(), output_frame_states_gpu.begin(), output_frame_states_gpu.end(), output_frame_states.begin());
-        agency::detail::copy(get_policy<agency::parallel_execution_policy>(), output_states_ram_gpu.begin(), output_states_ram_gpu.end(), output_states_ram.begin());
+        agency::detail::copy(agency::seq, output_states_gpu.begin(), output_states_gpu.end(), output_states.begin());
+        agency::detail::copy(agency::seq, output_frame_states_gpu.begin(), output_frame_states_gpu.end(), output_frame_states.begin());
+        agency::detail::copy(agency::seq, output_states_ram_gpu.begin(), output_states_ram_gpu.end(), output_states_ram.begin());
         get_policy<cule_policy>().sync();
     }
     else
@@ -89,7 +94,7 @@ get_states(const size_t num_states,
         super_t::get_states(get_policy<agency::parallel_execution_policy>(), num_states, indices_ptr, output_states.data(), output_frame_states.data(), nullptr);
     }
 
-    agency::bulk_invoke(get_policy<agency::parallel_execution_policy>()(num_states),
+    agency::bulk_invoke(agency::seq(num_states),
                         decode_states_functor{},
                         use_cuda,
                         this->cart,
@@ -105,6 +110,11 @@ set_states(const size_t num_states,
            const int32_t* indices_ptr,
            const AtariState* states_ptr)
 {
+    if(num_states == 0)
+    {
+        return;
+    }
+
     agency::vector<cule::atari::state> input_states(num_states);
     agency::vector<cule::atari::frame_state> input_frame_states(num_states);
     agency::vector<uint8_t> input_states_ram(256 * num_states);
