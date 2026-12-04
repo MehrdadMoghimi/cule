@@ -379,6 +379,11 @@ get_states(cule::cuda::parallel_execution_policy& policy,
            frame_state* output_frame_states,
            uint8_t* output_states_ram)
 {
+    if(num_states == 0)
+    {
+        return;
+    }
+
     using State_t = typename Wrapper::State_t;
 
     const size_t BLOCK_SIZE = 128UL;
@@ -388,6 +393,7 @@ get_states(cule::cuda::parallel_execution_policy& policy,
     <<<NUM_BLOCKS, BLOCK_SIZE, 0, policy.getStream()>>>(
         num_states,
         indices,
+        wrap.cart.ram_size(),
         wrap.states_ptr,
         wrap.frame_states_ptr,
         output_states,
@@ -407,6 +413,11 @@ set_states(cule::cuda::parallel_execution_policy& policy,
            const frame_state* input_frame_states,
            const uint8_t* input_states_ram)
 {
+    if(num_states == 0)
+    {
+        return;
+    }
+
     using State_t = typename Wrapper::State_t;
 
     const size_t BLOCK_SIZE = 128UL;
@@ -416,6 +427,7 @@ set_states(cule::cuda::parallel_execution_policy& policy,
     <<<NUM_BLOCKS, BLOCK_SIZE, 0, policy.getStream()>>>(
         num_states,
         indices,
+        wrap.cart.ram_size(),
         wrap.states_ptr,
         wrap.frame_states_ptr,
         input_states,

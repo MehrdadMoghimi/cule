@@ -442,6 +442,7 @@ template<typename State_t, size_t NT>
 __launch_bounds__(NT) __global__
 void get_states_kernel(const uint32_t num_envs,
                        const int32_t* indices,
+                       const size_t ram_size,
                        const State_t* states_buffer,
                        const frame_state* frame_states_buffer,
                        State_t* output_states_buffer,
@@ -463,11 +464,10 @@ void get_states_kernel(const uint32_t num_envs,
     t = s;
     output_frame_states_buffer[global_index] = frame_states_buffer[index];
 
-    ram_buffer += 128 * global_index;
-    output_states_ram += 256 * index;
+    ram_buffer += ram_size * index;
+    output_states_ram += 256 * global_index;
 
-    #pragma loop unroll
-    for(int32_t i = 0; i < 128; i++)
+    for(size_t i = 0; i < ram_size; i++)
     {
         output_states_ram[i] = ram_buffer[i];
     }
@@ -477,6 +477,7 @@ template<typename State_t, size_t NT>
 __launch_bounds__(NT) __global__
 void set_states_kernel(const uint32_t num_envs,
                        const int32_t* indices,
+                       const size_t ram_size,
                        State_t* states_buffer,
                        frame_state* frame_states_buffer,
                        const State_t* input_states_buffer,
@@ -538,11 +539,10 @@ void set_states_kernel(const uint32_t num_envs,
     t.CurrentM1Mask = &missle_accessor(0, 0, 0, 0);
     t.CurrentBLMask = &ball_accessor(0, 0, 0);
 
-    ram_buffer += 128 * global_index;
-    input_states_ram += 256 * index;
+    ram_buffer += ram_size * index;
+    input_states_ram += 256 * global_index;
 
-    #pragma loop unroll
-    for(int32_t i = 0; i < 128; i++)
+    for(size_t i = 0; i < ram_size; i++)
     {
         ram_buffer[i] = input_states_ram[i];
     }

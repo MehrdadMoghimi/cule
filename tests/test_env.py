@@ -282,3 +282,112 @@ def test_render_lanes_bit_identical():
 
     assert torch.equal(results[1], results[32]), \
         'frame rendering must not depend on the render lane count'
+
+
+@pytest.mark.parametrize('device', device_params())
+def test_get_set_states_partial_indices_roundtrip(device):
+    """Partial-subset get_states/set_states with index >= num_states must not
+    index out of bounds or clobber unrelated environments, and must preserve
+    RAM, CPU, RIOT, and TIA state across repeated save/restore cycles."""
+    num_envs = 64
+    env = make_env(device, game='BreakoutNoFrameskip-v4', num_envs=num_envs)
+    env.train()
+    env.reset(initial_steps=10)
+
+    gen = torch.Generator().manual_seed(42)
+    for _ in range(15):
+        actions = torch.randint(0, env.action_space.n, (num_envs,),
+                                generator=gen, dtype=torch.uint8)
+        env.step(actions.to(env.device))
+
+    # Empty subset should be a clean no-op
+    empty_idx = torch.empty((0,), dtype=torch.int32)
+    assert env.get_states(empty_idx) == []
+    env.set_states(empty_idx, [])
+
+    # Snapshot a partial subset with high indices (index >= num_states)
+    subset = torch.tensor([63, 48, 31, 17, 5], dtype=torch.int32)
+    untouched = torch.tensor([0, 1, 2, 3, 4], dtype=torch.int32)
+    saved_subset = env.get_states(subset)
+
+    # Advance all environments so every slot diverges from the snapshot
+    for _ in range(25):
+        actions = torch.randint(0, env.action_space.n, (num_envs,),
+                                generator=gen, dtype=torch.uint8)
+        env.step(actions.to(env.device))
+
+    untouched_before = env.get_states(untouched)
+
+    # Restore only the partial subset; untouched low-index envs must not change
+    env.set_states(subset, saved_subset)
+    restored_subset = env.get_states(subset)
+    untouched_after = env.get_states(untouched)
+
+    ram_size = env.cart.ram_size()
+    fields = (
+        'A', 'X', 'Y', 'SP', 'PC', 'IR', 'N', 'V', 'B', 'D', 'I', 'notZ', 'C',
+        'cycles', 'bank', 'score', 'terminal', 'started',
+        'timer', 'intervalShift', 'cyclesWhenTimerSet',
+        'cyclesWhenInterruptReset', 'timerReadAfterInterrupt', 'DDRA',
+        'clockWhenFrameStarted', 'clockAtLastUpdate', 'VSYNCFinishClock',
+        'enabledObjects', 'VBLANK', 'NUSIZ0', 'NUSIZ1', 'CTRLPF',
+        'REFP0', 'REFP1', 'PF', 'GRP0', 'GRP1', 'DGRP0', 'DGRP1',
+        'ENAM0', 'ENAM1', 'ENABL', 'DENABL',
+        'HMP0', 'HMP1', 'HMM0', 'HMM1', 'HMBL',
+        'VDELP0', 'VDELP1', 'VDELBL', 'RESMP0', 'RESMP1',
+        'collision', 'POSP0', 'POSP1', 'POSM0', 'POSM1', 'POSBL',
+        'currentGRP0', 'currentGRP1', 'HMOVEBlankEnabled', 'lastHMOVEClock',
+        'dumpEnabled', 'dumpDisabledCycle',
+    )
+
+    for before, after in zip(saved_subset, restored_subset):
+        assert list(after.state.ram[:ram_size]) == list(before.state.ram[:ram_size])
+        for f in fields:
+            assert getattr(after.state, f) == getattr(before.state, f), f'mismatch on {f}'
+
+    for before, after in zip(untouched_before, untouched_after):
+        assert list(after.state.ram[:ram_size]) == list(before.state.ram[:ram_size])
+        for f in fields:
+            assert getattr(after.state, f) == getattr(before.state, f), \
+                f'untouched env corrupted on {f}'
+
+
+@pytest.mark.parametrize('device', device_params())
+def test_get_set_states_refp1_vdelp1_and_256b_ram(device):
+    """REFP1/VDELP1 must round-trip independently of REFP0/VDELP0, and
+    256-byte ROM_F8SC cartridges must preserve bytes 128..255."""
+    env = make_env(device, game='ElevatorActionNoFrameskip-v4', num_envs=8)
+    assert env.cart.ram_size() == 256
+    env.reset(initial_steps=5)
+
+    idx = torch.tensor([7, 3], dtype=torch.int32)
+    states = env.get_states(idx)
+
+    # Set opposite REFP0/REFP1 and VDELP0/VDELP1 plus distinct upper-half RAM
+    states[0].state.REFP0 = False
+    states[0].state.REFP1 = True
+    states[0].state.VDELP0 = 0
+    states[0].state.VDELP1 = 1
+    states[1].state.REFP0 = True
+    states[1].state.REFP1 = False
+    states[1].state.VDELP0 = 1
+    states[1].state.VDELP1 = 0
+
+    ram0 = [(i * 7 + 13) & 0xFF for i in range(256)]
+    ram1 = [(255 - i * 3) & 0xFF for i in range(256)]
+    states[0].state.ram = ram0
+    states[1].state.ram = ram1
+
+    env.set_states(idx, states)
+    roundtripped = env.get_states(idx)
+
+    assert roundtripped[0].state.REFP0 is False
+    assert roundtripped[0].state.REFP1 is True
+    assert roundtripped[0].state.VDELP0 == 0
+    assert roundtripped[0].state.VDELP1 == 1
+    assert roundtripped[1].state.REFP0 is True
+    assert roundtripped[1].state.REFP1 is False
+    assert roundtripped[1].state.VDELP0 == 1
+    assert roundtripped[1].state.VDELP1 == 0
+    assert list(roundtripped[0].state.ram[:256]) == ram0
+    assert list(roundtripped[1].state.ram[:256]) == ram1
